@@ -40,6 +40,11 @@ def windows(data):
 
 
 def validate_config(config):
+    enabled = config.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise ValueError("quota.enabled must be a boolean")
+    if not enabled:
+        return
     warning, stop = config["warning_usage_percent"], config["stop_usage_percent"]
     resume = config["auto_resume"]["max_usage_percent"]
     if not 0 <= resume <= warning <= stop < 100:
@@ -53,6 +58,8 @@ def validate_config(config):
 
 
 def evaluate(snapshot, config, now=None):
+    if not config.get("enabled", False):
+        return "DISABLED", {}
     now = time.time() if now is None else now
     try:
         observed = float(snapshot["observed_at"])
@@ -74,9 +81,21 @@ class Guardian:
     def __init__(self, config, cache, history):
         validate_config(config)
         self.config, self.cache, self.history = config, Path(cache), Path(history)
+        self.enabled = config.get("enabled", False)
         self.last = None
 
     def check(self, enforce=True):
+        if not self.enabled:
+            # Development mode: no telemetry reads, provider calls or polling.
+            # Log once rather than pretending that quota is known or unlimited.
+            if self.last != "DISABLED":
+                self.history.parent.mkdir(parents=True, exist_ok=True)
+                with self.history.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps({"time": time.time(), "state": "DISABLED",
+                                        "windows": {}}) + "\n")
+                print("Quota: DISABLED (development mode)", file=sys.stderr, flush=True)
+                self.last = "DISABLED"
+            return "DISABLED", {}
         try:
             # Operator-controlled executable; never execute a model-supplied command.
             provider = self.config.get("provider_command")
@@ -101,7 +120,7 @@ class Guardian:
         return state, values
 
     def wait_for_resume(self):
-        if not self.config["auto_resume"]["enabled"]:
+        if not self.enabled or not self.config["auto_resume"]["enabled"]:
             return False
         while True:
             state, values = self.check(enforce=False)
@@ -125,7 +144,8 @@ class Guardian:
                     raise TimeoutError("Agent timed out")
                 try:
                     out, err = proc.communicate(input=prompt if first else None,
-                                                timeout=min(remaining, self.config["check_interval_seconds"]))
+                                                timeout=min(remaining, self.config["check_interval_seconds"])
+                                                if self.enabled else remaining)
                     self.check()
                     if proc.returncode:
                         raise RuntimeError("Agent exited with code %s" % proc.returncode)

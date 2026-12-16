@@ -17,12 +17,21 @@ python3 -m harness.cli doctor
 ```
 The private runtime directory defaults to ~/.local/share/mobile-qa-harness.
 Copy harness.example.json outside the checkout and pass --config /absolute/path.json
-before the subcommand to change settings. Default stops when any observed usage
-is strictly greater than 90%, warns at 80%, and pauses for missing/stale data.
-At 90% exactly, warning only. Resume is opt-in; resume threshold defaults to 80%.
+before the subcommand to change settings. For development, quota enforcement is
+**disabled by default** (`quota.enabled: false`, including old configs without
+that field). `quota` and `doctor` report `DISABLED`; neither reads telemetry nor
+requires a second Claude terminal. Planning and execution can proceed. The
+subscription provider still enforces its own limits. This mode does not guarantee
+a stop at 90%, and must not be used to certify the quota acceptance gate.
 
-### Quota telemetry (mandatory)
-Tester sessions use --safe-mode and cannot refresh a custom status line.
+When explicitly enabled, the guard stops when any observed usage is strictly
+greater than 90%, warns at 80%, and pauses for missing/stale data. At 90% exactly,
+warning only. Resume is opt-in; resume threshold defaults to 80%.
+
+### Quota telemetry (optional; deferred integration)
+Skip this entire section for development mode. To opt in later, set
+`quota.enabled` to `true` in the private configuration and provide verified live
+telemetry. Tester sessions use --safe-mode and cannot refresh a custom status line.
 A separate authenticated Claude session can publish documented rate_limits into
 this cache, or use a trusted independent provider. Neither live integration has
 been verified by this environment. Configure the following command in the
@@ -83,7 +92,8 @@ ECR candidates are exported only for supported reviewed PASS paths, with
 clearState disabled; validate/replay manually before promotion. No live
 monetization execution. Reports are generated
 without AI after every completed case and on quota pause. Exit 75 means quota
-paused. Results stay under the private runtime folder.
+paused (when enabled). Reports identify the quota mode. Results stay under the
+private runtime folder.
 
 ## Pilot limits and remaining gates
 - Single active execution per account is enforced by the supervisor lock; no parallel workers.
@@ -98,6 +108,7 @@ paused. Results stay under the private runtime folder.
 
 Run offline acceptance tests with:
 ```sh
+python3 -m unittest discover -s tests -p "test_quota_optional.py" -v
 python3 -m unittest discover -s tests -p "test_harness_v21.py" -v
 python3 -m unittest discover -s tests -v
 ```

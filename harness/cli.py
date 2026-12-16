@@ -260,7 +260,8 @@ def report(run, checkpoint, plan, state, reason=""):
     by_id = {x["id"]: x for x in results}
     pending = [c["id"] for c in cases if c["id"] not in by_id]
     summary = ["# Local QA report", "", "Run state: " + state,
-               "Reason: " + reason, "Planned: %d; completed: %d; pending: %d" %
+               "Reason: " + reason, "Quota guard: " + checkpoint.get("quota_mode", "NOT_RECORDED"),
+               "Planned: %d; completed: %d; pending: %d" %
                (len(cases), len(results), len(pending)), "", "## Results"]
     doubts = ["# Suspicions and unresolved requirements", ""]
     for d in (plan or {}).get("applicability", []):
@@ -487,11 +488,11 @@ def _main(argv=None):
         print(json.dumps(search(db, args.query, args.feature), ensure_ascii=False, indent=2))
         return 0
     if args.command in ("quota", "doctor"):
-        guard = Guardian(config["quota"], home / "quota.json", home / "quota-history.jsonl")
+        guard = Guardian(config.get("quota", {}), home / "quota.json", home / "quota-history.jsonl")
         state, values = guard.check(enforce=False)
         if args.command == "quota":
             print(state, values)
-            return 0 if state in ("OK", "WARNING") else 75
+            return 0 if state in ("OK", "WARNING", "DISABLED") else 75
         import shutil
         import sqlite3
         with sqlite3.connect(":memory:") as con:
@@ -501,7 +502,7 @@ def _main(argv=None):
                   "adb": shutil.which("adb"), "quota_state": state,
                   "quota_windows": values, "ecr": "optional; manually validate replay"}
         print(json.dumps(checks, indent=2))
-        return 0 if checks["claude"] and checks["adb"] and state in ("OK", "WARNING") else 75
+        return 0 if checks["claude"] and checks["adb"] and state in ("OK", "WARNING", "DISABLED") else 75
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", args.run_id):
         p.error("Invalid run ID")
     if args.command == "run" and args.allow_physical and args.serial not in config.get("android", {}).get("allowed_physical_serials", []):
@@ -512,11 +513,12 @@ def _main(argv=None):
     run.mkdir(parents=True, exist_ok=True, mode=0o700)
     if run.is_symlink() or run.stat().st_mode & 0o077:
         p.error("Run directory must be private and not a symlink")
-    guard = Guardian(config["quota"], home / "quota.json", run / "quota-history.jsonl")
+    guard = Guardian(config.get("quota", {}), home / "quota.json", run / "quota-history.jsonl")
     with (run / "run.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         cp_path = run / "checkpoint.json"
         checkpoint = load(cp_path) if cp_path.exists() else {"results": [], "active_case": None}
+        checkpoint["quota_mode"] = "ENABLED" if guard.enabled else "DISABLED"
         plan = load(run / "plan.json") if (run / "plan.json").exists() else None
         if args.command == "plan" and plan is not None:
             p.error("Plan already exists: use another run ID")

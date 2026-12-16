@@ -132,7 +132,7 @@ class KnowledgeTests(unittest.TestCase):
 
 
 def quota_config():
-    return {"warning_usage_percent": 80, "stop_usage_percent": 90,
+    return {"enabled": True, "warning_usage_percent": 80, "stop_usage_percent": 90,
             "check_interval_seconds": 0.05, "max_age_seconds": 10,
             "required_windows": ["five_hour", "seven_day"],
             "auto_resume": {"enabled": False, "max_usage_percent": 80, "check_interval_seconds": 1}}

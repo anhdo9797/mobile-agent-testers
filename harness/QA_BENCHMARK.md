@@ -5,13 +5,21 @@ validated using a dedicated QA build/device and an authenticated local CLI.
 The repository is public. Keep screenshots, historical bugs, account details,
 test plans and benchmark labels outside the Git checkout.
 
-## G0: local smoke (blocking)
+## Development smoke vs. full acceptance
+Quota enforcement is temporarily disabled by default for local development.
+Run planning and device smoke tests without statusline/cache setup. Record
+`DISABLED` in the evidence; this does not pass the quota gate or measure a quota
+stop. To verify the quota-specific tests below, explicitly enable the guard
+with real telemetry. The quota integration gate remains open before release.
+
+## G0: local smoke (blocking for full acceptance)
 1. Record OS, Python, Claude CLI version, ADB version, device serial, Android API,
    APK version/hash, model, and time. Run:
    - `python3 -m compileall -q harness tests`
    - `python3 -m unittest discover -s tests -v`
    - `python3 -m harness.cli doctor`
-2. Verify real quota telemetry for both configured windows. Configure a trusted
+2. For quota acceptance only (deferred during development smoke), enable the
+   guard and verify real quota telemetry for both configured windows. Configure a trusted
    independent provider, or an authorized separate Claude statusline session
    that actually receives fresh values. Statusline redraw is not a refresh.
    With no telemetry or stale telemetry, the run MUST pause, never assume 0%.
@@ -26,7 +34,8 @@ test plans and benchmark labels outside the Git checkout.
    Check action journal and evidence hash. Compare observed UI with actual device.
 5. Confirm physical device is refused without configured allowlist and flag.
    Verify no wrong-device commands, state deletion or live payment/ad clicks.
-6. Verify quota pause report and optional resume using offline tests first.
+6. For quota acceptance, verify quota pause report and optional resume using
+   offline tests first.
    With actual telemetry, test stop >90% only if safely encountered, not by
    deliberately spending quota.
 

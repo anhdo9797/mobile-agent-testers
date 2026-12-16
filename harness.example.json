@@ -6,6 +6,7 @@
   "max_actions_per_case": 12,
   "retrieval_limit": 20,
   "quota": {
+    "enabled": false,
     "warning_usage_percent": 80,
     "stop_usage_percent": 90,
     "check_interval_seconds": 30,
