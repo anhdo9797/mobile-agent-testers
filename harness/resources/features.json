@@ -1,0 +1,150 @@
+{
+  "auth.login": [
+    "đăng nhập",
+    "dang nhap",
+    "login",
+    "sign in",
+    "authentication"
+  ],
+  "auth.login.otp": [
+    "otp",
+    "xác thực otp",
+    "verification code",
+    "one time password",
+    "mã xác minh"
+  ],
+  "auth.registration": [
+    "đăng ký",
+    "sign up",
+    "register",
+    "create account"
+  ],
+  "auth.password": [
+    "mật khẩu",
+    "password",
+    "forgot password",
+    "reset password"
+  ],
+  "onboarding": [
+    "giới thiệu",
+    "onboarding",
+    "first launch",
+    "hướng dẫn"
+  ],
+  "navigation": [
+    "điều hướng",
+    "navigation",
+    "back",
+    "deep link",
+    "quay lại"
+  ],
+  "data.search": [
+    "tìm kiếm",
+    "search",
+    "filter",
+    "lọc"
+  ],
+  "data.list": [
+    "danh sách",
+    "list",
+    "empty state",
+    "pagination"
+  ],
+  "data.form": [
+    "biểu mẫu",
+    "form",
+    "submit",
+    "input",
+    "nhập liệu"
+  ],
+  "device.permission": [
+    "quyền",
+    "permission",
+    "camera",
+    "microphone",
+    "notification"
+  ],
+  "device.lifecycle": [
+    "vòng đời",
+    "lifecycle",
+    "background",
+    "foreground",
+    "process death",
+    "relaunch"
+  ],
+  "device.network": [
+    "mạng",
+    "network",
+    "offline",
+    "connectivity",
+    "timeout",
+    "mất mạng"
+  ],
+  "ui.layout": [
+    "giao diện",
+    "layout",
+    "overflow",
+    "keyboard",
+    "edge to edge",
+    "bàn phím"
+  ],
+  "ui.accessibility": [
+    "trợ năng",
+    "accessibility",
+    "font scale",
+    "contrast",
+    "talkback"
+  ],
+  "ui.localization": [
+    "đa ngôn ngữ",
+    "localization",
+    "locale",
+    "rtl",
+    "translation",
+    "i18n"
+  ],
+  "monetization.ads": [
+    "quảng cáo",
+    "advertising",
+    "admob",
+    "ads",
+    "no fill"
+  ],
+  "monetization.ads.interstitial": [
+    "interstitial",
+    "quảng cáo toàn màn hình"
+  ],
+  "monetization.ads.rewarded": [
+    "rewarded",
+    "quảng cáo nhận thưởng"
+  ],
+  "monetization.ads.app_open": [
+    "app open",
+    "quảng cáo mở app",
+    "cold start ads"
+  ],
+  "monetization.subscription": [
+    "subscription",
+    "đăng ký gói",
+    "premium",
+    "trial",
+    "gói tháng",
+    "gói năm",
+    "entitlement"
+  ],
+  "monetization.billing": [
+    "billing",
+    "iap",
+    "mua hàng",
+    "purchase",
+    "restore",
+    "pending"
+  ],
+  "privacy.consent": [
+    "consent",
+    "ump",
+    "gdpr",
+    "privacy",
+    "quyền riêng tư"
+  ]
+}
