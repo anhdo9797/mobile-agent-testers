@@ -150,6 +150,9 @@ def make_plan(guard, config, run, feature, description, db):
     plan = ask(guard, config, run, PLAN_TASK, {"feature": feature,
                "description": description, "candidates": candidates, "max_cases": config["max_cases"]})
     plan = validate_plan(plan, candidates, description, config["max_cases"])
+    for key in ("suspicions", "coverage_gaps"):
+        if not isinstance(plan.get(key, []), list) or not all(isinstance(v, str) for v in plan.get(key, [])):
+            raise ValueError("Invalid " + key)
     plan.update(feature=feature, description=description, schema_version=1,
                 candidate_ids=[r["id"] for r in candidates])
     atomic_json(run / "plan.json", plan)
@@ -207,7 +210,7 @@ Do not choose pass/fail. The harness evaluates assertions independently."""
 
 
 def evaluate_case(case, action, observation, action_count):
-    if action_count < 1 or not action.get("preconditions_verified") or not action.get("steps_completed"):
+    if action_count < 1 or action.get("preconditions_verified") is not True or action.get("steps_completed") is not True:
         return "NEEDS_REVIEW", "Insufficient verified steps or preconditions"
     if case.get("uncertainty") or action.get("uncertainty") or not case.get("rule_quote"):
         return "NEEDS_REVIEW", "Unresolved business rule or execution uncertainty"
@@ -222,7 +225,7 @@ def evaluate_case(case, action, observation, action_count):
     if not outcomes or None in outcomes:
         return "NEEDS_REVIEW", "Missing or unsupported deterministic assertions"
     if all(outcomes):
-        return "PASS", "All configured UI assertions matched"
+        return "PASS", "All configured UI assertions matched (UI scope only)"
     return "FAIL", "At least one configured UI assertion failed; QC confirmation required"
 
 
@@ -233,8 +236,8 @@ def execute_case(guard, config, run, case, device):
     history = []
     result = {"id": case["id"], "attempt": str(attempt), "evidence": []}
     # MVP doesn't exercise external billing, ads or permission dialogs.
-    if case["group"] == "monetization":
-        return dict(result, status="BLOCKED", reason="Dedicated verified monetization fixture not implemented")
+    if case["group"] in ("monetization", "permission", "network"):
+        return dict(result, status="BLOCKED", reason="Dedicated verified external-state fixture not implemented")
     guard.check()
     device.relaunch()
     try:
@@ -299,6 +302,14 @@ def execute(guard, config, run, checkpoint, plan, serial, package, physical):
 
 
 def main(argv=None):
+    # One supervisor per user, even with distinct --home directories.
+    DEFAULT_HOME.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with (DEFAULT_HOME / "supervisor.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return _main(argv)
+
+
+def _main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--home", default=str(DEFAULT_HOME))
     p.add_argument("--config", default=str(ROOT / "harness.example.json"))
@@ -343,6 +354,8 @@ def main(argv=None):
         return 0
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", args.run_id):
         p.error("Invalid run ID")
+    if args.command == "run" and args.allow_physical:
+        p.error("Physical device execution is disabled in this pilot pending safety validation")
     if args.command == "run" and not args.qa_build:
         p.error("--qa-build is mandatory. Never run against production accounts or ad units.")
     run = home / "runs" / args.run_id
