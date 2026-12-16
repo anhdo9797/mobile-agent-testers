@@ -1,0 +1,31 @@
+{
+  "synthetic": true,
+  "feature": "data.form",
+  "device": {
+    "serial": "QA emulator",
+    "api": "operator supplied"
+  },
+  "risks": [
+    {
+      "id": "R-01",
+      "trigger": "keyboard covers submit",
+      "fixture": "small screen profile required",
+      "planned_evidence": [
+        "screenshot with keyboard",
+        "screen dimensions"
+      ],
+      "status": "NEEDS_REVIEW"
+    },
+    {
+      "id": "R-02",
+      "trigger": "deny required permission",
+      "fixture": "controlled permission state",
+      "planned_evidence": [
+        "permission state",
+        "app response"
+      ],
+      "status": "BLOCKED"
+    }
+  ],
+  "note": "Illustrative planning artifact, not an observed run or executable host action."
+}

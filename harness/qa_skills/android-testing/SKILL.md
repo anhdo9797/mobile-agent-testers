@@ -30,3 +30,5 @@ Feature context or current case; supported capabilities; approved QA package/dev
 - For a missing capability, return blocked with the specific capability, not a fabricated PASS.
 
 Read [risk-matrix.md](references/risk-matrix.md) for planning and [action-playbook.md](references/action-playbook.md) for execution. Host chooses only the relevant reference.
+
+See [synthetic output example](assets/android-risk-example.json) for an illustrative artifact. In Harness runtime, keep the phase's exact host JSON contract; the example is not captured evidence.

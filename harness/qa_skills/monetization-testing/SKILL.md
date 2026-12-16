@@ -28,3 +28,5 @@ Use host case schema. List expected state, required test fixture and observable 
 - No external Google Play dialog action by current restricted runner.
 
 Read [scenarios.md](references/scenarios.md) for detailed test rows and authoritative sources.
+
+See [synthetic output example](assets/monetization-case-example.json) for an illustrative artifact. In Harness runtime, keep the phase's exact host JSON contract; the example is not captured evidence.

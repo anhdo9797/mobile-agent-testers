@@ -25,3 +25,5 @@ Planned rule/expected outcome, relevant case, current observation(s), host actio
 - No private data in exported evidence; image redaction is not implemented in the current host, so only approved synthetic QA screens may be supplied.
 
 Read [oracles.md](references/oracles.md) for evidence selection and status semantics.
+
+See [synthetic output example](assets/evidence-example.json) for an illustrative artifact. In Harness runtime, keep the phase's exact host JSON contract; the example is not captured evidence.

@@ -27,3 +27,5 @@ Do not emit a new plan or Markdown in this stage. SUPPORTED means contract is pl
 Cite case ID, rule quote or candidate ID and actual assertion/step in each reason. For missing evidence specify the needed oracle. Review all cases; reject unknown IDs. Keep non-applicable risk separate from uncovered applicable risk.
 
 Read [gates.md](references/gates.md) for hard gates and examples.
+
+See [synthetic output example](assets/review-example.json) for an illustrative artifact. In Harness runtime, keep the phase's exact host JSON contract; the example is not captured evidence.
