@@ -112,3 +112,38 @@ def validate_action_decision(value, observation_id):
         if not isinstance(value.get(key), str):
             raise ValueError("Invalid action field: " + key)
     return value
+
+
+def collect_suspicions(run, attempt, case_id):
+    """Recover all recorded model uncertainties, including interrupted attempts.
+
+    A corrupt or missing record is not proof of no uncertainty; flag corruption.
+    Only read host-owned journals inside the run's evidence tree.
+    """
+    root = (Path(run) / "evidence").resolve()
+    path = (Path(attempt) / "agent-decisions.jsonl").resolve()
+    if root not in path.parents or path.parent.parent.name != case_id:
+        return ["- %s: invalid attempt evidence path" % case_id]
+    if not path.exists():
+        return []
+    out = []
+    try:
+        if path.stat().st_size > 8 * 1024 * 1024:
+            return ["- %s: decision log exceeds report limit; inspect journal" % case_id]
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                row = json.loads(line)
+                action = row["decision"]
+                uncertainty = action["uncertainty"]
+                if not isinstance(uncertainty, str):
+                    raise ValueError("Invalid uncertainty")
+                if uncertainty.strip():
+                    observed = str(action.get("observed", ""))
+                    note = "- %s [%s]: %s (observed: %s)" % (
+                        case_id, row.get("observation_id", "?"), uncertainty, observed)
+                    out.append(note.replace("\n", " "))
+            except (KeyError, TypeError, ValueError, AttributeError):
+                out.append("- %s: incomplete decision journal; inspect evidence" % case_id)
+    except OSError:
+        out.append("- %s: cannot read decision journal" % case_id)
+    return list(dict.fromkeys(out))

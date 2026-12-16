@@ -17,7 +17,7 @@ from .knowledge import build_index, import_csv, search, sanitize, canonical_feat
 from .evidence import validate_contracts, valid_png
 from .regression import export_candidate
 from .skill_loader import (load_skills, skill_names, fingerprint, record_activation,
-                           validate_action_decision)
+                           validate_action_decision, collect_suspicions)
 from .quota import Guardian, QuotaStop, atomic_json, validate_config
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -268,12 +268,17 @@ def report(run, checkpoint, plan, state, reason=""):
             doubts.append("- " + d["source_id"] + ": " + str(d["reason"]))
     for s in (plan or {}).get("suspicions", []):
         doubts.append("- " + str(s))
+    seen_attempts = set()
     for r in results:
         summary.append("- %s: %s — %s" % (r["id"], r["status"], r.get("reason", "")))
         if r["status"] in ("NEEDS_REVIEW", "BLOCKED", "ERROR", "FAIL"):
             doubts.append("- %s (%s): %s" % (r["id"], r["status"], r.get("reason", "")))
+        attempt = r.get("attempt")
+        if attempt:
+            seen_attempts.add(attempt)
+            doubts.extend(collect_suspicions(run, attempt, r["id"]))
         decision = r.get("last_decision", {})
-        if decision.get("uncertainty"):
+        if not attempt and decision.get("uncertainty"):
             doubts.append("- %s [%s]: %s (observed: %s)" %
                           (r["id"], decision.get("observation_id", "?"),
                            decision["uncertainty"], decision.get("observed", "")))
@@ -283,10 +288,13 @@ def report(run, checkpoint, plan, state, reason=""):
     if checkpoint.get("active_case"):
         summary.append("- Interrupted active case: " + checkpoint["active_case"])
         summary.append("- Partial evidence: " + str(checkpoint.get("active_attempt")))
+        active = checkpoint.get("active_attempt")
+        if active and active not in seen_attempts:
+            doubts.extend(collect_suspicions(run, active, checkpoint["active_case"]))
     for case_id in pending:
         summary.append("- " + case_id + ": NOT_RUN")
     (run / "SUMMARY.md").write_text("\n".join(summary) + "\n", encoding="utf-8")
-    (run / "suspicions.md").write_text("\n".join(doubts) + "\n", encoding="utf-8")
+    (run / "suspicions.md").write_text("\n".join(dict.fromkeys(doubts)) + "\n", encoding="utf-8")
     atomic_json(run / "coverage.json", {"planned_groups": sorted({c["group"] for c in cases}),
                 "executed_groups": sorted({c["group"] for c in cases if c["id"] in by_id and by_id[c["id"]].get("status") in ("PASS", "FAIL")}),
                 "gaps": (plan or {}).get("coverage_gaps", []), "pending": pending})

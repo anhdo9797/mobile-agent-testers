@@ -26,6 +26,6 @@ If levels 1–2 conflict, record both and do not select the convenient one. Neit
 - Old double-submit creates two orders; new save button semantics unknown: UNCERTAIN. Inspect safe QA behavior, record observed duplicates, do not assert exactly-one as product rule without support.
 
 ## Sources
-- ISTQB CTFL v4.0.1, sections 4.2, 4.4, 5.2: https://www.istqb.org/certifications/certified-tester-foundation-level/
+- ISTQB CTFL v4.0.1, sections 4.2, 4.4, 5.2: https://istqb.org/wp-content/uploads/2024/11/ISTQB_CTFL_Syllabus_v4.0.1.pdf
 - Android testing fundamentals: https://developer.android.com/training/testing/fundamentals
 - Repository baseline: AGENT_BRIEF.md and harness/knowledge.py, at parent commit 1ceb017. These explain current persona-oriented testing and retrieval; the decision matrix above is Harness-specific original guidance.

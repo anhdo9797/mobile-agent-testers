@@ -21,6 +21,6 @@
 - "Button visible" tested by text_present: not necessarily visible on screen; use NEEDS_REVIEW for visual semantics beyond current hierarchy-membership assertion.
 
 ## Sources
-- ISTQB CTFL v4.0.1 sections 3 (static testing), 4 (design), 5.2 (risk): https://www.istqb.org/certifications/certified-tester-foundation-level/
+- ISTQB CTFL v4.0.1 sections 3 (static testing), 4 (design), 5.2 (risk): https://istqb.org/wp-content/uploads/2024/11/ISTQB_CTFL_Syllabus_v4.0.1.pdf
 - Android testing fundamentals: https://developer.android.com/training/testing/fundamentals
 - Current harness/cli.py validate_plan/apply_review and harness/evidence.py; gate is a Harness policy adapted from QA review techniques.

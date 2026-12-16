@@ -25,5 +25,5 @@ SUPPORTED at plan review is not PASS. PASS = host checks relevant deterministic 
 ## Sources
 - Repository harness/evidence.py and harness/android.py, parent 1ceb017.
 - Upstream AGENT_BRIEF.md requires screenshots per action and reproducible evidence.
-- ISTQB CTFL v4.0.1 sections 1.4, 4, 5.5: https://www.istqb.org/certifications/certified-tester-foundation-level/
+- ISTQB CTFL v4.0.1 sections 1.4, 4, 5.5: https://istqb.org/wp-content/uploads/2024/11/ISTQB_CTFL_Syllabus_v4.0.1.pdf
 - UI Automator: https://developer.android.com/training/testing/other-components/ui-automator

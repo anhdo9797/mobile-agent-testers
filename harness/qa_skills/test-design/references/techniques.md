@@ -25,7 +25,7 @@ Draft -> saving -> saved, or saving -> error -> retry -> saved. Inspect cancella
 Use impact × likelihood qualitatively; do not generate fake probabilities. Document exclusions and risk IDs. Count distinct applicable risk items covered, not just number of categories or generated cases.
 
 ## Sources
-- ISTQB CTFL v4.0.1, sections 4.2.1–4.2.4, 4.4, 5.1–5.2: https://www.istqb.org/certifications/certified-tester-foundation-level/
+- ISTQB CTFL v4.0.1, sections 4.2.1–4.2.4, 4.4, 5.1–5.2: https://istqb.org/wp-content/uploads/2024/11/ISTQB_CTFL_Syllabus_v4.0.1.pdf
 - Android testing fundamentals: https://developer.android.com/training/testing/fundamentals
 - OWASP mobile testing (authorized scope only): https://mas.owasp.org/MASTG/0x04b-Mobile-App-Security-Testing/
 - Original mobile adaptation of standard test-design methods. Do not claim formal ISTQB certification or full OWASP coverage.

@@ -15,5 +15,5 @@ Old double-submit bug: plan expected one item, observed two visible rows. The vi
 
 ## Sources
 - Upstream AGENT_BRIEF.md, briefs/reproduce.md, docs/replay.md (MIT, same repository); adapt bounded reproduction and evidence requirements.
-- ISTQB CTFL v4.0.1 section 5.5 defect management: https://www.istqb.org/certifications/certified-tester-foundation-level/
+- ISTQB CTFL v4.0.1 section 5.5 defect management: https://istqb.org/wp-content/uploads/2024/11/ISTQB_CTFL_Syllabus_v4.0.1.pdf
 - Repository harness/regression.py current candidate-only behavior.
