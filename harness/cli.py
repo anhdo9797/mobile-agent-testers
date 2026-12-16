@@ -60,10 +60,11 @@ def write_csv(path, cases):
 def home_dir(value):
     home = Path(value).expanduser().resolve()
     # Refuse repository-local storage: the fork may be public.
-    if home == ROOT or ROOT in home.parents:
-        raise ValueError("Use a workspace outside this Git checkout")
+    if home == ROOT or ROOT in home.parents or any((p / ".git").exists() for p in (home, *home.parents)):
+        raise ValueError("Use a private workspace outside any Git checkout")
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
-    os.chmod(home, 0o700)
+    if home.stat().st_mode & 0o077:
+        raise ValueError("Workspace must be private (chmod 700 on the dedicated QA directory)")
     return home
 
 
@@ -475,7 +476,8 @@ def _main(argv=None):
         p.error("--qa-build is mandatory. Never run against production accounts or ad units.")
     run = home / "runs" / args.run_id
     run.mkdir(parents=True, exist_ok=True, mode=0o700)
-    os.chmod(run, 0o700)
+    if run.is_symlink() or run.stat().st_mode & 0o077:
+        p.error("Run directory must be private and not a symlink")
     guard = Guardian(config["quota"], home / "quota.json", run / "quota-history.jsonl")
     with (run / "run.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
