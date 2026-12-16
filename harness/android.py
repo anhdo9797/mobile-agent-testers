@@ -18,6 +18,7 @@ class Android:
         if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+", package):
             raise ValueError("Invalid package")
         self.serial, self.package, self.adb = serial, package, adb
+        self.trace_path = None
         if self.command("get-state").strip() != b"device":
             raise DeviceError("Specified device is not online")
         if not allow_physical and not (serial.startswith("emulator-") and
@@ -31,7 +32,19 @@ class Android:
                                 capture_output=True, timeout=25)
         if result.returncode:
             raise DeviceError("ADB command failed: " + args[0])
+        if self.trace_path and len(args) >= 2 and args[:2] == ("shell", "input"):
+            # Only successful host-executed inputs, not arbitrary model shell commands.
+            if ";" not in args:
+                self.note("adb", *args)
         return result.stdout
+
+    def note(self, kind, *fields):
+        if self.trace_path is None:
+            return
+        if any("\t" in str(v) or "\n" in str(v) for v in fields):
+            raise DeviceError("Unrepresentable ECR log field")
+        with Path(self.trace_path).open("a", encoding="utf-8") as f:
+            f.write("\t".join([str(int(time.time())), kind] + [str(v) for v in fields]) + "\n")
 
     def foreground(self):
         out = self.command("shell", "dumpsys", "window", "windows").decode(errors="replace")
@@ -80,6 +93,9 @@ class Android:
         # Raw hierarchy can contain sensitive data; stored only in private workspace.
         shot.write_bytes(png)
         tree.write_bytes(xml)
+        if self.trace_path:
+            width, height = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+            self.note("screen", str(tree), width, height)
         return {"screenshot": str(shot), "hierarchy": str(tree),
                 "sha256": hashlib.sha256(png).hexdigest(),
                 "hierarchy_sha256": hashlib.sha256(xml).hexdigest(), "nodes": nodes}
@@ -125,6 +141,12 @@ class Android:
             # Fixed host-validated coordinates; no model-controlled shell strings.
             self.command("shell", "input", "tap", x, y, ";", "input", "tap", x, y)
         elif kind == "back":
+            if self.trace_path:
+                keyboard = self.command("shell", "dumpsys", "input_method")
+                if b"mInputShown=true" in keyboard:
+                    self.note("keyboard", "shown")
+                elif b"mInputShown=false" in keyboard:
+                    self.note("keyboard", "hidden")
             self.command("shell", "input", "keyevent", "KEYCODE_BACK")
         elif kind == "relaunch":
             self.relaunch()
