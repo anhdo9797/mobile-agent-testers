@@ -1,0 +1,24 @@
+{
+  "claude_binary": "claude",
+  "model": "sonnet",
+  "agent_timeout_seconds": 180,
+  "max_cases": 12,
+  "max_actions_per_case": 12,
+  "retrieval_limit": 20,
+  "quota": {
+    "warning_usage_percent": 80,
+    "stop_usage_percent": 90,
+    "check_interval_seconds": 30,
+    "max_age_seconds": 120,
+    "required_windows": [
+      "five_hour",
+      "seven_day"
+    ],
+    "provider_command": [],
+    "auto_resume": {
+      "enabled": false,
+      "max_usage_percent": 80,
+      "check_interval_seconds": 60
+    }
+  }
+}
