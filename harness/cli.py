@@ -1,5 +1,6 @@
 """Autonomous local QA pilot. Python 3.9+, macOS/Linux; no extra packages."""
 import argparse
+import base64
 import csv
 import fcntl
 import hashlib
@@ -12,7 +13,8 @@ import time
 import uuid
 
 from .android import Android, DeviceError, assertion_result
-from .knowledge import build_index, import_csv, search
+from .knowledge import build_index, import_csv, search, sanitize, canonical_feature
+from .evidence import validate_contracts, valid_png
 from .quota import Guardian, QuotaStop, atomic_json, validate_config
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,24 +62,51 @@ def home_dir(value):
     if home == ROOT or ROOT in home.parents:
         raise ValueError("Use a workspace outside this Git checkout")
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(home, 0o700)
     return home
 
 
-def ask(guard, config, run, task, data):
+def ask(guard, config, run, task, data, skills=(), screenshot=None):
     guard.check()
     # Agent has no filesystem, shell, browser or MCP tools. Host interprets typed proposals.
     argv = [config["claude_binary"], "-p", "--output-format", "json",
-            "--tools", "", "--strict-mcp-config", "--disallowedTools", "mcp__*",
-            "--safe-mode", "--no-session-persistence", "--max-turns", "1",
-            "--model", config["model"], "--system-prompt", RULES]
+            "--tools", "", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}',
+            "--disallowedTools", "*", "--permission-mode", "dontAsk",
+            "--no-chrome", "--safe-mode", "--no-session-persistence", "--max-turns", "1",
+            "--model", config["model"], "--system-prompt", RULES + "\n" + "\n".join(
+                (ROOT / "harness" / "qa_skills" / (name + ".md")).read_text(encoding="utf-8")
+                for name in skills)]
     env = dict(os.environ)
     for key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
                 "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK",
                 "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"):
         env.pop(key, None)
-    raw = guard.run(argv, task + "\nDATA:\n" + json.dumps(data, ensure_ascii=False),
-                    str(run), timeout=config["agent_timeout_seconds"], env=env)
-    result = json.loads(raw)
+    prompt = task + "\nDATA:\n" + json.dumps(sanitize(data), ensure_ascii=False)
+    if screenshot is not None:
+        image = Path(screenshot).read_bytes()
+        if not valid_png(image):
+            raise ValueError("Screenshot invalid or too large")
+        argv[argv.index("--output-format") + 1] = "stream-json"
+        argv += ["--verbose", "--input-format", "stream-json"]
+        prompt = json.dumps({"type": "user", "message": {"role": "user", "content": [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                        "data": base64.b64encode(image).decode("ascii")}},
+            {"type": "text", "text": prompt}]}, "parent_tool_use_id": None}) + "\n"
+    raw = guard.run(argv, prompt, str(run), timeout=config["agent_timeout_seconds"], env=env)
+    if screenshot is None:
+        result = json.loads(raw)
+    else:
+        events = [json.loads(line) for line in raw.splitlines() if line.strip()]
+        if any(e.get("type") == "assistant" and any(
+                b.get("type") == "tool_use" for b in e.get("message", {}).get("content", [])
+                if isinstance(b, dict)) for e in events):
+            raise RuntimeError("Unexpected tool use in restricted session")
+        result = next((e for e in reversed(events) if e.get("type") == "result"), {})
+    usage = result.get("usage")
+    if isinstance(usage, dict):
+        with (run / "model-usage.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps({"time": time.time(), "usage": usage,
+                                "duration_ms": result.get("duration_ms")}) + "\n")
     if result.get("is_error") or not isinstance(result.get("result"), str):
         raise RuntimeError("Invalid Claude result")
     return json.loads(result["result"])
@@ -137,23 +166,64 @@ over duplicative happy paths. Evaluate EVERY candidate individually. Return:
  "priority":"P0|P1|P2","preconditions":["..."],"steps":["..."],"expected":"...",
  "rule_quote":"exact relevant quotation from feature description or empty",
  "assertions":[{"kind":"text_present|text_absent|id_present|id_absent","value":"exact UI text or resource ID"}],
+ "precondition_assertions":[{"kind":"text_present|id_present","value":"exact selector"}],
+ "step_contracts":[{"action":"tap|double_tap|type|back|relaunch|wait|scroll_down|scroll_up","target":"","text":"",
+                     "assertions":[{"kind":"text_present|text_absent|id_present|id_absent","value":"exact value"}]}],
  "source_refs":["candidate id"],"uncertainty":""}],
  "suspicions":["unresolved questions"],"coverage_gaps":["risks not covered"]}.
 Use no more than max_cases, and don't invent UI strings or selectors: empty
 assertions and uncertainty are acceptable if the feature description does not
 establish a testable UI condition. Use [] for newly designed cases' source_refs.
-Keep blocked capabilities as planned cases and explain in uncertainty."""
+Keep blocked capabilities as planned cases and explain in uncertainty. Use [] for\nunsupported precondition assertions or step contracts. A deterministic case needs\none contract per step, independently verifiable and grounded in current context."""
+
+
+def apply_review(plan, review):
+    if not isinstance(review, dict) or not isinstance(review.get("cases"), list):
+        raise ValueError("Invalid plan review")
+    by_id = {c["id"]: c for c in plan["cases"]}
+    seen = set()
+    for item in review["cases"]:
+        if (not isinstance(item, dict) or item.get("id") not in by_id
+                or item["id"] in seen or item.get("status") not in
+                ("SUPPORTED", "NEEDS_REVIEW", "BLOCKED")
+                or not isinstance(item.get("reason"), str) or not item["reason"].strip()):
+            raise ValueError("Invalid case review")
+        seen.add(item["id"])
+        case = by_id[item["id"]]
+        case["review_status"] = item["status"]
+        case["review_reason"] = item["reason"]
+        if item["status"] != "SUPPORTED":
+            case["uncertainty"] = "; ".join(filter(None, [case.get("uncertainty"), item["reason"]]))
+    if seen != set(by_id):
+        raise ValueError("Review must cover every case")
+    gaps = review.get("coverage_gaps", [])
+    if not isinstance(gaps, list) or not all(isinstance(v, str) for v in gaps):
+        raise ValueError("Invalid review gaps")
+    plan["coverage_gaps"] = list(dict.fromkeys(plan.get("coverage_gaps", []) + gaps))
 
 
 def make_plan(guard, config, run, feature, description, db):
+    feature = canonical_feature(feature)
+    description = sanitize(description)
     candidates = search(db, feature + " " + description, feature, config["retrieval_limit"])
+    skills = ("feature-analysis", "test-design", "android-testing")
+    if feature.startswith(("monetization", "privacy")) or any(
+            r.get("group") == "monetization" for r in candidates):
+        skills += ("monetization-testing",)
     plan = ask(guard, config, run, PLAN_TASK, {"feature": feature,
-               "description": description, "candidates": candidates, "max_cases": config["max_cases"]})
+               "description": description, "candidates": candidates, "max_cases": config["max_cases"]},
+               skills=skills)
     plan = validate_plan(plan, candidates, description, config["max_cases"])
     for key in ("suspicions", "coverage_gaps"):
         if not isinstance(plan.get(key, []), list) or not all(isinstance(v, str) for v in plan.get(key, [])):
             raise ValueError("Invalid " + key)
-    plan.update(feature=feature, description=description, schema_version=1,
+    review = ask(guard, config, run,
+                 'Review every case. Return {"cases":[{"id":"...","status":"SUPPORTED|NEEDS_REVIEW|BLOCKED","reason":"..."}],"coverage_gaps":["..."]}. Check actual rule relevance, each assertion, duplicate intent, omitted risks, and fixture safety.',
+                 {"description": description, "plan": plan, "candidates": candidates},
+                 skills=("test-plan-review",))
+    apply_review(plan, review)
+    atomic_json(run / "plan-review.json", review)
+    plan.update(feature=feature, description=description, schema_version=2,
                 candidate_ids=[r["id"] for r in candidates])
     atomic_json(run / "plan.json", plan)
     atomic_json(run / "applicability.json", plan["applicability"])
@@ -188,6 +258,9 @@ def report(run, checkpoint, plan, state, reason=""):
     for c in cases:
         if c.get("uncertainty"):
             doubts.append("- " + c["id"] + ": " + c["uncertainty"])
+    if checkpoint.get("active_case"):
+        summary.append("- Interrupted active case: " + checkpoint["active_case"])
+        summary.append("- Partial evidence: " + str(checkpoint.get("active_attempt")))
     for case_id in pending:
         summary.append("- " + case_id + ": NOT_RUN")
     (run / "SUMMARY.md").write_text("\n".join(summary) + "\n", encoding="utf-8")
@@ -198,8 +271,9 @@ def report(run, checkpoint, plan, state, reason=""):
     print("Report: " + str(run / "SUMMARY.md"), flush=True)
 
 
-STEP_TASK = """Act as a tester. Select exactly one next action using only visible target
-app UI nodes. Return {"action":"tap|type|back|relaunch|wait|scroll_down|scroll_up|finish|blocked",
+STEP_TASK = """Act as a tester. Inspect the attached screenshot and UI nodes.
+Select exactly one next action in the target app. Follow the step contracts if present.
+Return {"action":"tap|double_tap|type|back|relaunch|wait|scroll_down|scroll_up|finish|blocked",
 "target":"exact visible text/resource-id/content-desc for tap",
 "text":"synthetic ASCII input for type","reason":"why",
 "preconditions_verified":false,"steps_completed":false,"uncertainty":""}.
@@ -210,68 +284,66 @@ Do not choose pass/fail. The harness evaluates assertions independently."""
 
 
 def evaluate_case(case, action, observation, action_count):
-    if action_count < 1 or action.get("preconditions_verified") is not True or action.get("steps_completed") is not True:
-        return "NEEDS_REVIEW", "Insufficient verified steps or preconditions"
-    if case.get("uncertainty") or action.get("uncertainty") or not case.get("rule_quote"):
-        return "NEEDS_REVIEW", "Unresolved business rule or execution uncertainty"
-    try:
-        data = Path(observation["screenshot"]).read_bytes()
-        valid = data.startswith(b"\x89PNG\r\n\x1a\n") and hashlib.sha256(data).hexdigest() == observation["sha256"] and Path(observation["hierarchy"]).is_file()
-    except (KeyError, OSError):
-        valid = False
-    if not valid:
-        return "NEEDS_REVIEW", "Missing or invalid screenshot/hierarchy evidence"
-    outcomes = [assertion_result(a, observation) for a in case["assertions"]]
-    if not outcomes or None in outcomes:
-        return "NEEDS_REVIEW", "Missing or unsupported deterministic assertions"
-    if all(outcomes):
-        return "PASS", "All configured UI assertions matched (UI scope only)"
-    return "FAIL", "At least one configured UI assertion failed; QC confirmation required"
+    # Legacy helper remains for old tests/importers, but self-attestation cannot PASS.
+    return "NEEDS_REVIEW", "Legacy evaluation lacks independently verified step evidence"
 
 
-def execute_case(guard, config, run, case, device):
+def execute_case(guard, config, run, case, device, checkpoint):
     attempt = run / "evidence" / case["id"] / uuid.uuid4().hex
     attempt.mkdir(parents=True)
+    checkpoint["active_attempt"] = str(attempt)
+    atomic_json(run / "checkpoint.json", checkpoint)
     journal = attempt / "actions.jsonl"
-    history = []
+    history, events = [], []
     result = {"id": case["id"], "attempt": str(attempt), "evidence": []}
-    # MVP doesn't exercise external billing, ads or permission dialogs.
-    if case["group"] in ("monetization", "permission", "network"):
-        return dict(result, status="BLOCKED", reason="Dedicated verified external-state fixture not implemented")
+    if case["group"] in ("monetization", "permission", "network") or case.get("review_status") == "BLOCKED":
+        return dict(result, status="BLOCKED", reason="Dedicated verified fixture unavailable or unsafe plan")
     guard.check()
     device.relaunch()
+
+    def capture(index):
+        obs = device.observe(attempt, index)
+        evidence = {k: v for k, v in obs.items() if k != "nodes"}
+        result["evidence"].append(evidence)
+        atomic_json(attempt / "evidence.json", result["evidence"])
+        return obs, evidence
+
     try:
+        obs, before = capture(0)
+        initial = before
         for index in range(config["max_actions_per_case"] + 1):
             guard.check()
-            obs = device.observe(attempt, index)
-            evidence = {k: v for k, v in obs.items() if k != "nodes"}
-            result["evidence"].append(evidence)
-            atomic_json(attempt / "evidence.json", result["evidence"])
             action = ask(guard, config, attempt, STEP_TASK, {"case": case,
-                          "history": history, "nodes": obs["nodes"][:200]})
+                          "history": history, "nodes": obs["nodes"][:200]},
+                         skills=("android-testing", "execution"), screenshot=obs["screenshot"])
             if not isinstance(action, dict):
                 raise ValueError("Action must be object")
             kind = action.get("action")
             if kind == "blocked":
                 return dict(result, status="BLOCKED", reason=str(action.get("reason", "Blocked")))
             if kind == "finish":
-                status, reason = evaluate_case(case, action, obs, len(history))
-                return dict(result, status=status, reason=reason,
-                            actual=[assertion_result(a, obs) for a in case["assertions"]],
-                            expected=case["expected"])
+                status, reason = validate_contracts(case, events, initial, before, device.package, attempt)
+                if action.get("uncertainty"):
+                    status, reason = "NEEDS_REVIEW", str(action["uncertainty"])
+                return dict(result, status=status, reason=reason, expected=case["expected"])
             if index == config["max_actions_per_case"]:
                 break
             guard.check()
             with journal.open("a", encoding="utf-8") as f:
-                f.write(json.dumps({"phase": "before", "action": action, "evidence": evidence},
+                f.write(json.dumps({"phase": "before", "action": action, "evidence": before},
                                    ensure_ascii=False) + "\n")
                 f.flush()
                 os.fsync(f.fileno())
             device.act(action, obs)
-            history.append(action)
             with journal.open("a", encoding="utf-8") as f:
                 f.write(json.dumps({"phase": "completed", "index": index}) + "\n")
                 f.flush()
+                os.fsync(f.fileno())
+            obs, after = capture(index + 1)
+            events.append({"action": action, "before": before, "after": after})
+            atomic_json(attempt / "step-evidence.json", events)
+            history.append(action)
+            before = after
         return dict(result, status="NEEDS_REVIEW", reason="Action limit reached")
     except DeviceError as exc:
         return dict(result, status="BLOCKED", reason=str(exc))
@@ -284,6 +356,13 @@ def execute(guard, config, run, checkpoint, plan, serial, package, physical):
     locks.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (locks / (hashlib.sha256(serial.encode()).hexdigest() + ".lock")).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        interrupted = checkpoint.get("active_case")
+        if interrupted and interrupted not in {r["id"] for r in checkpoint["results"]}:
+            checkpoint["results"].append({"id": interrupted, "status": "NEEDS_REVIEW",
+                "reason": "Interrupted case not automatically replayed; verify/reset fixture before retry",
+                "attempt": checkpoint.get("active_attempt")})
+            checkpoint["active_case"], checkpoint["active_attempt"] = None, None
+            report(run, checkpoint, plan, "RUNNING")
         done = {r["id"] for r in checkpoint["results"]}
         for case in sorted(plan["cases"], key=lambda c: c["priority"]):
             if case["id"] in done:
@@ -291,13 +370,13 @@ def execute(guard, config, run, checkpoint, plan, serial, package, physical):
             checkpoint["active_case"] = case["id"]
             atomic_json(run / "checkpoint.json", checkpoint)
             try:
-                result = execute_case(guard, config, run, case, device)
+                result = execute_case(guard, config, run, case, device, checkpoint)
             except QuotaStop:
                 raise
             except (RuntimeError, ValueError, OSError, TimeoutError) as exc:
                 result = {"id": case["id"], "status": "ERROR", "reason": type(exc).__name__}
             checkpoint["results"].append(result)
-            checkpoint["active_case"] = None
+            checkpoint["active_case"], checkpoint["active_attempt"] = None, None
             report(run, checkpoint, plan, "RUNNING")
 
 
@@ -318,6 +397,7 @@ def _main(argv=None):
     imp.add_argument("csv")
     imp.add_argument("project")
     imp.add_argument("mapping")
+    imp.add_argument("--kind", choices=["testcase", "bug"], default="testcase")
     idx = sub.add_parser("index")
     find = sub.add_parser("search")
     find.add_argument("query")
@@ -340,12 +420,14 @@ def _main(argv=None):
     if args.command == "import-csv":
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", args.project):
             p.error("Invalid project ID")
-        print(import_csv(args.csv, kb / (args.project + ".jsonl"), args.project, load(args.mapping)))
+        print(import_csv(args.csv, kb / (args.project + "-" + args.kind + ".jsonl"), args.project, load(args.mapping), args.kind))
+        build_index(kb, db, include_seed=True)
         return 0
     if args.command == "index":
-        print(build_index(kb, db))
+        print(build_index(kb, db, include_seed=True))
         return 0
     if args.command == "search":
+        build_index(kb, db, include_seed=True)
         print(json.dumps(search(db, args.query, args.feature), ensure_ascii=False, indent=2))
         return 0
     if args.command == "quota":
@@ -360,6 +442,7 @@ def _main(argv=None):
         p.error("--qa-build is mandatory. Never run against production accounts or ad units.")
     run = home / "runs" / args.run_id
     run.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(run, 0o700)
     guard = Guardian(config["quota"], home / "quota.json", run / "quota-history.jsonl")
     with (run / "run.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -382,8 +465,7 @@ def _main(argv=None):
                     description = Path(args.description).read_text(encoding="utf-8")
                     if not description.strip() or len(description) > 24000:
                         raise ValueError("Feature context must contain 1..24000 characters")
-                    if not db.exists():
-                        build_index(kb, db)
+                    build_index(kb, db, include_seed=True)
                     plan = make_plan(guard, config, run, args.feature, description, db)
                     report(run, checkpoint, plan, "PLANNED")
                 else:
