@@ -53,11 +53,18 @@ class Android:
             raise DeviceError("Invalid screenshot")
         # Unique device-side name; no deletion of global logcat or app data.
         remote = "/data/local/tmp/local-qa-" + hashlib.sha256(str(directory).encode()).hexdigest()[:16] + ".xml"
-        self.command("shell", "uiautomator", "dump", remote)
-        xml = self.command("exec-out", "cat", remote)
+        self.command("shell", "rm", "-f", remote)
+        try:
+            self.command("shell", "uiautomator", "dump", remote)
+            xml = self.command("exec-out", "cat", remote)
+        finally:
+            self.command("shell", "rm", "-f", remote)
         if not self.foreground():
             raise DeviceError("Target lost focus during observation")
-        root = ET.fromstring(xml)
+        try:
+            root = ET.fromstring(xml)
+        except ET.ParseError as exc:
+            raise DeviceError("Malformed UI hierarchy") from exc
         if root.tag != "hierarchy":
             raise DeviceError("Invalid hierarchy")
         nodes = []
@@ -74,7 +81,8 @@ class Android:
         shot.write_bytes(png)
         tree.write_bytes(xml)
         return {"screenshot": str(shot), "hierarchy": str(tree),
-                "sha256": hashlib.sha256(png).hexdigest(), "nodes": nodes}
+                "sha256": hashlib.sha256(png).hexdigest(),
+                "hierarchy_sha256": hashlib.sha256(xml).hexdigest(), "nodes": nodes}
 
     def act(self, action, observation):
         kind = action.get("action")
@@ -101,6 +109,21 @@ class Android:
             if not isinstance(text, str) or not re.fullmatch(r"[A-Za-z0-9 @._+-]{1,120}", text):
                 raise DeviceError("Unsupported test text")
             self.command("shell", "input", "text", text.replace(" ", "%s"))
+        elif kind == "double_tap":
+            target = action.get("target")
+            matches = [n for n in observation["nodes"] if target and target in
+                       (n["text"], n["resource-id"], n["content-desc"]) and n["enabled"] == "true"]
+            if len(matches) != 1:
+                raise DeviceError("Double-tap selector must identify one enabled node")
+            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", matches[0]["bounds"])
+            if not bounds:
+                raise DeviceError("Invalid bounds")
+            x1, y1, x2, y2 = map(int, bounds.groups())
+            if not (x2 > x1 and y2 > y1):
+                raise DeviceError("Invalid bounds")
+            x, y = str((x1+x2)//2), str((y1+y2)//2)
+            # Fixed host-validated coordinates; no model-controlled shell strings.
+            self.command("shell", "input", "tap", x, y, ";", "input", "tap", x, y)
         elif kind == "back":
             self.command("shell", "input", "keyevent", "KEYCODE_BACK")
         elif kind == "relaunch":
