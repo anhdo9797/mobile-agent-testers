@@ -14,7 +14,8 @@ def valid_png(raw):
     """Check PNG structure, CRCs and mandatory chunks, not just magic bytes."""
     if not raw.startswith(PNG_MAGIC) or len(raw) > 25 * 1024 * 1024:
         return False
-    pos, ihdr, idat = 8, False, False
+    pos, ihdr, idat = 8, False, []
+    stride, height = 0, 0
     while pos + 12 <= len(raw):
         size, kind = struct.unpack(">I4s", raw[pos:pos + 8])
         end = pos + 12 + size
@@ -29,14 +30,28 @@ def valid_png(raw):
         if kind == b"IHDR":
             if ihdr or size != 13:
                 return False
-            width, height = struct.unpack(">II", payload[:8])
-            if not 1 <= width <= 16384 or not 1 <= height <= 16384:
+            width, height, depth, color, compression, filtering, interlace = struct.unpack(">IIBBBBB", payload)
+            channels = {0: 1, 2: 3, 4: 2, 6: 4}.get(color)
+            if (not 1 <= width <= 8192 or not 1 <= height <= 8192
+                    or depth != 8 or channels is None or compression or filtering or interlace):
+                return False
+            stride = 1 + width * channels
+            if stride * height > 96 * 1024 * 1024:
                 return False
             ihdr = True
         elif kind == b"IDAT":
-            idat = idat or bool(payload)
+            idat.append(payload)
         elif kind == b"IEND":
-            return ihdr and idat and size == 0 and end == len(raw)
+            if not ihdr or not idat or size != 0 or end != len(raw):
+                return False
+            try:
+                decoder = zlib.decompressobj()
+                pixels = decoder.decompress(b"".join(idat), stride * height + 1)
+                return (len(pixels) == stride * height and decoder.eof
+                        and not decoder.unused_data and not decoder.unconsumed_tail
+                        and all(pixels[i] <= 4 for i in range(0, len(pixels), stride)))
+            except zlib.error:
+                return False
         pos = end
     return False
 
