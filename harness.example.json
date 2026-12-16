@@ -20,5 +20,8 @@
       "max_usage_percent": 80,
       "check_interval_seconds": 60
     }
+  },
+  "android": {
+    "allowed_physical_serials": []
   }
 }
