@@ -1,0 +1,3 @@
+interface:
+  display_name: "Test Plan Review"
+  short_description: "Mobile QA test plan review workflow"

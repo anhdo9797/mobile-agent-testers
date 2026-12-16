@@ -1,0 +1,41 @@
+{
+  "id": "TC-DEMO-01",
+  "title": "Empty submit shows the specified validation message",
+  "group": "negative",
+  "priority": "P1",
+  "preconditions": [
+    "Synthetic QA form is empty; Submit is visible"
+  ],
+  "steps": [
+    "Tap Submit"
+  ],
+  "expected": "Required message appears",
+  "rule_quote": "Submitting the empty form shows Required.",
+  "assertions": [
+    {
+      "kind": "text_present",
+      "value": "Required"
+    }
+  ],
+  "precondition_assertions": [
+    {
+      "kind": "text_present",
+      "value": "Submit"
+    }
+  ],
+  "step_contracts": [
+    {
+      "action": "tap",
+      "target": "Submit",
+      "text": "",
+      "assertions": [
+        {
+          "kind": "text_present",
+          "value": "Required"
+        }
+      ]
+    }
+  ],
+  "source_refs": [],
+  "uncertainty": "Empty input must be independently established by QA fixture; otherwise this remains exploratory."
+}

@@ -103,3 +103,16 @@ python3 -m unittest discover -s tests -v
 ```
 See [QA_BENCHMARK.md](QA_BENCHMARK.md) for the manual acceptance gates and
 QC-adjudicated benchmark. Do not merge until the live gates are measured.
+
+## QA skills v2
+See [qa_skills/README.md](qa_skills/README.md) for the eight structured skill
+bundles, source references, runtime selection and evidence policy. The restricted
+adapter explicitly loads skill resources rather than relying on native skill
+discovery. Check skill-usage.jsonl in the planning run and per-case attempts;
+agent-decisions.jsonl links each proposal to a host observation. These are
+instruction/trace improvements, not proof of a stronger business oracle.
+
+Run the skill contract tests:
+```sh
+python3 -m unittest discover -s tests -p "test_qa_skills.py" -v
+```

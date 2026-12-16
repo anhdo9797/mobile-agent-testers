@@ -1,0 +1,24 @@
+{
+  "id": "F-DEMO-01",
+  "status": "unclear",
+  "title": "Possible duplicated submit result",
+  "severity": "major",
+  "environment": {
+    "build": "unknown",
+    "device": "QA emulator"
+  },
+  "steps": [
+    "Submit once",
+    "Inspect list"
+  ],
+  "expected": "One item per approved request",
+  "actual": "Two visually similar rows",
+  "evidence_refs": [
+    "OBS-001",
+    "OBS-002"
+  ],
+  "limitations": [
+    "No independent record count; could be duplicate UI rendering"
+  ],
+  "promotion_status": "candidate"
+}

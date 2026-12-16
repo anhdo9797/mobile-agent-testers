@@ -1,0 +1,3 @@
+interface:
+  display_name: "Feature Analysis"
+  short_description: "Mobile QA feature analysis workflow"
