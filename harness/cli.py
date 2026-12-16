@@ -15,6 +15,7 @@ import uuid
 from .android import Android, DeviceError, assertion_result
 from .knowledge import build_index, import_csv, search, sanitize, canonical_feature
 from .evidence import validate_contracts, valid_png
+from .regression import export_candidate
 from .quota import Guardian, QuotaStop, atomic_json, validate_config
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -210,10 +211,19 @@ def make_plan(guard, config, run, feature, description, db):
     if feature.startswith(("monetization", "privacy")) or any(
             r.get("group") == "monetization" for r in candidates):
         skills += ("monetization-testing",)
-    plan = ask(guard, config, run, PLAN_TASK, {"feature": feature,
-               "description": description, "candidates": candidates, "max_cases": config["max_cases"]},
-               skills=skills)
+    draft_path = run / "plan-draft.json"
+    draft_key = hashlib.sha256(json.dumps({"feature": feature, "description": description,
+        "candidates": candidates, "max_cases": config["max_cases"]}, ensure_ascii=False,
+        sort_keys=True).encode()).hexdigest()
+    draft = load(draft_path) if draft_path.exists() else {}
+    if draft.get("key") == draft_key:
+        plan = draft["plan"]
+    else:
+        plan = ask(guard, config, run, PLAN_TASK, {"feature": feature,
+                   "description": description, "candidates": candidates, "max_cases": config["max_cases"]},
+                   skills=skills)
     plan = validate_plan(plan, candidates, description, config["max_cases"])
+    atomic_json(draft_path, {"key": draft_key, "plan": plan})
     for key in ("suspicions", "coverage_gaps"):
         if not isinstance(plan.get(key, []), list) or not all(isinstance(v, str) for v in plan.get(key, [])):
             raise ValueError("Invalid " + key)
@@ -294,6 +304,7 @@ def execute_case(guard, config, run, case, device, checkpoint):
     checkpoint["active_attempt"] = str(attempt)
     atomic_json(run / "checkpoint.json", checkpoint)
     journal = attempt / "actions.jsonl"
+    device.trace_path = attempt / "actions.tsv"
     history, events = [], []
     result = {"id": case["id"], "attempt": str(attempt), "evidence": []}
     if case["group"] in ("monetization", "permission", "network") or case.get("review_status") == "BLOCKED":
@@ -325,7 +336,13 @@ def execute_case(guard, config, run, case, device, checkpoint):
                 status, reason = validate_contracts(case, events, initial, before, device.package, attempt)
                 if action.get("uncertainty"):
                     status, reason = "NEEDS_REVIEW", str(action["uncertainty"])
-                return dict(result, status=status, reason=reason, expected=case["expected"])
+                regression = "not_verified"
+                try:
+                    regression = export_candidate(attempt, case, device.package, events, status)
+                except (OSError, TypeError, ValueError, KeyError):
+                    regression = "export_error"
+                return dict(result, status=status, reason=reason,
+                            expected=case["expected"], regression=regression)
             if index == config["max_actions_per_case"]:
                 break
             guard.check()
@@ -374,7 +391,10 @@ def execute(guard, config, run, checkpoint, plan, serial, package, physical):
             except QuotaStop:
                 raise
             except (RuntimeError, ValueError, OSError, TimeoutError) as exc:
-                result = {"id": case["id"], "status": "ERROR", "reason": type(exc).__name__}
+                result = {"id": case["id"], "status": "ERROR", "reason": type(exc).__name__,
+                          "attempt": checkpoint.get("active_attempt")}
+            finally:
+                device.trace_path = None
             checkpoint["results"].append(result)
             checkpoint["active_case"], checkpoint["active_attempt"] = None, None
             report(run, checkpoint, plan, "RUNNING")
@@ -403,6 +423,7 @@ def _main(argv=None):
     find.add_argument("query")
     find.add_argument("--feature", default="")
     q = sub.add_parser("quota")
+    sub.add_parser("doctor", help="Check local dependencies and quota without model calls")
     plan_cmd = sub.add_parser("plan")
     plan_cmd.add_argument("--feature", required=True)
     plan_cmd.add_argument("--description", required=True, help="Path to sanitized context text")
@@ -430,14 +451,26 @@ def _main(argv=None):
         build_index(kb, db, include_seed=True)
         print(json.dumps(search(db, args.query, args.feature), ensure_ascii=False, indent=2))
         return 0
-    if args.command == "quota":
+    if args.command in ("quota", "doctor"):
         guard = Guardian(config["quota"], home / "quota.json", home / "quota-history.jsonl")
-        print(guard.check(enforce=False))
-        return 0
+        state, values = guard.check(enforce=False)
+        if args.command == "quota":
+            print(state, values)
+            return 0 if state in ("OK", "WARNING") else 75
+        import shutil
+        import sqlite3
+        with sqlite3.connect(":memory:") as con:
+            con.execute("CREATE VIRTUAL TABLE probe USING fts5(body)")
+        checks = {"python": sys.version.split()[0], "fts5": True,
+                  "claude": shutil.which(config["claude_binary"]),
+                  "adb": shutil.which("adb"), "quota_state": state,
+                  "quota_windows": values, "ecr": "optional; manually validate replay"}
+        print(json.dumps(checks, indent=2))
+        return 0 if checks["claude"] and checks["adb"] and state in ("OK", "WARNING") else 75
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", args.run_id):
         p.error("Invalid run ID")
-    if args.command == "run" and args.allow_physical:
-        p.error("Physical device execution is disabled in this pilot pending safety validation")
+    if args.command == "run" and args.allow_physical and args.serial not in config.get("android", {}).get("allowed_physical_serials", []):
+        p.error("Physical devices require explicit serial allowlist in local config")
     if args.command == "run" and not args.qa_build:
         p.error("--qa-build is mandatory. Never run against production accounts or ad units.")
     run = home / "runs" / args.run_id
