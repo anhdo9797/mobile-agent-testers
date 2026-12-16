@@ -87,7 +87,7 @@ class Guardian:
             else:
                 snapshot = json.loads(self.cache.read_text(encoding="utf-8"))
             state, values = evaluate(snapshot, self.config)
-        except (OSError, ValueError, subprocess.SubprocessError):
+        except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
             state, values = "UNKNOWN", {}
         event = {"time": time.time(), "state": state, "windows": values}
         self.history.parent.mkdir(parents=True, exist_ok=True)
@@ -121,6 +121,7 @@ class Guardian:
             while True:
                 remaining = timeout - (time.monotonic() - start)
                 if remaining <= 0:
+                    self.check()
                     raise TimeoutError("Agent timed out")
                 try:
                     out, err = proc.communicate(input=prompt if first else None,
@@ -152,8 +153,18 @@ def capture_statusline(path):
     """Use only documented statusline fields. Never store full session data."""
     data = json.load(sys.stdin)
     values = windows(data)
-    atomic_json(path, {"observed_at": time.time(),
-                       "rate_limits": {k: {"used_percentage": v} for k, v in values.items()}})
+    limits = {k: {"used_percentage": v, "resets_at": data["rate_limits"][k].get("resets_at")}
+              for k, v in values.items()}
+    # A status-line redraw does not prove fresh server data. Only a change in the
+    # quota values/window renews the conservative cache timestamp.
+    observed = time.time()
+    try:
+        previous = json.loads(Path(path).read_text(encoding="utf-8"))
+        if previous.get("rate_limits") == limits:
+            observed = float(previous["observed_at"])
+    except (OSError, ValueError, TypeError, KeyError):
+        pass
+    atomic_json(path, {"observed_at": observed, "rate_limits": limits})
     print("QA quota: " + (", ".join("%s %.1f%%" % (k, v) for k, v in values.items()) or "unknown"))
 
 
