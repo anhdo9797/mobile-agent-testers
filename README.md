@@ -4,6 +4,8 @@
 
 # mobile-agent-testers
 
+**[Run locally with Codex or Claude Code](docs/local-mcp.md)** · Test a connected Android device or iOS Simulator over MCP and open a live web report.
+
 **20 AI testers on 20 different phones, in parallel, on GitHub's free runners.**
 
 [![Tests](https://github.com/pierridotite/mobile-agent-testers/actions/workflows/tests.yml/badge.svg)](https://github.com/pierridotite/mobile-agent-testers/actions/workflows/tests.yml)

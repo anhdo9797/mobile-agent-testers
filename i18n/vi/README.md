@@ -4,6 +4,8 @@
 
 # mobile-agent-testers
 
+**[Chạy local với Codex hoặc Claude Code](docs/local-mcp.md)** · Test Android hoặc iOS Simulator qua MCP và xem báo cáo web trực tiếp.
+
 **20 tester AI trên 20 chiếc điện thoại khác nhau, chạy song song, trên các runner miễn phí của GitHub.**
 
 [![Tests](https://github.com/pierridotite/mobile-agent-testers/actions/workflows/tests.yml/badge.svg)](https://github.com/pierridotite/mobile-agent-testers/actions/workflows/tests.yml)

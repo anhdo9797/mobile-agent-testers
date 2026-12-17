@@ -78,6 +78,7 @@ except Exception:  # the check must never break seeing the screen
 if APP and APP not in run("xcrun", "simctl", "spawn", UDID, "launchctl", "list"):
     print("WARNING: the app is no longer running (crash or closed).")
 reports = Path.home() / "Library/Logs/DiagnosticReports"
-for p in (reports.glob("*.ips") if reports.exists() else []):
+# Local machines may have unrelated private crash reports.
+for p in (reports.glob("*.ips") if os.getenv("MAT_LOCAL") != "1" and reports.exists() else []):
     if time.time() - p.stat().st_mtime < 120:
         print(f"CRASH REPORT: {p.name} (less than 2 min ago)")

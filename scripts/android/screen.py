@@ -63,8 +63,12 @@ def main(argv=None):
     img.resize((w // 2, h // 2)).save(out / f"{nn}.png")
     print(f"screenshot: {out}/{nn}.png (screen {w}x{h}; image is half size: multiply positions read on it by 2)")
     # Out of the shared storage: the app could show it in a file picker, and a path that picks it would not replay
-    adb("shell", "uiautomator", "dump", "/data/local/tmp/ui.xml")
-    xml = adb("exec-out", "cat", "/data/local/tmp/ui.xml")
+    local = os.getenv("MAT_LOCAL") == "1"
+    tree = f"/data/local/tmp/mat-{os.getpid()}.xml" if local else "/data/local/tmp/ui.xml"
+    adb("shell", "uiautomator", "dump", tree)
+    xml = adb("exec-out", "cat", tree)
+    if local:
+        adb("shell", "rm", "-f", tree)
     root, saved_xml = parse_tree(xml)
     if root is None:
         root = ET.Element("hierarchy")
@@ -88,6 +92,8 @@ def main(argv=None):
             print(check)
     except Exception:  # the check must never break seeing the screen
         pass
+    if local:  # A shared phone's logs can contain other apps' data. Never read or clear them.
+        return
     crash = adb("logcat", "-d", "-b", "crash") + adb("logcat", "-d", "AndroidRuntime:E", "ReactNativeJS:E", "*:S")
     adb("logcat", "-c")
     lines = [x for x in crash.splitlines() if x.strip() and not x.startswith("-----")]

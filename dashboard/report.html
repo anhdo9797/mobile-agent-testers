@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Local QA report</title>
+  <link rel="stylesheet" href="/report.css">
+  <script src="/report.js" defer></script>
+</head>
+<body>
+  <header><div class="wrap bar">
+    <strong>Mobile Agent Testers</strong><span>Local report</span>
+    <a id="map" hidden target="_blank" rel="noopener">Open app map</a>
+  </div></header>
+  <main class="wrap">
+    <p id="error" role="alert" hidden></p>
+    <div class="bar"><h1 id="app">Loading report…</h1><b id="status" role="status"></b></div>
+    <p id="meta"></p>
+    <div class="grid">
+      <section aria-label="Screenshots">
+        <div class="bar"><h2 id="frame">Screenshots</h2><button id="latest">Latest</button></div>
+        <div class="stage"><img id="shot" alt="Selected screenshot" hidden></div>
+        <div class="bar pager"><button id="prev" disabled>← Previous</button><span id="count"></span><button id="next" disabled>Next →</button></div>
+      </section>
+      <div>
+        <section>
+          <div class="bar"><h2>Test mission</h2><b id="score"></b></div>
+          <p id="mission"></p>
+          <h2>Summary</h2>
+          <p id="summary"></p>
+          <small id="skipped"></small>
+        </section>
+        <section><h2 id="total">Findings</h2><div id="issues"></div></section>
+      </div>
+    </div>
+  </main>
+</body>
+</html>
