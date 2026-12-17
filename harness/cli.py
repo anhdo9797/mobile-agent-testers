@@ -13,7 +13,7 @@ import time
 import uuid
 
 from .android import Android, DeviceError, assertion_result
-from .knowledge import build_index, import_csv, search, sanitize, canonical_feature
+from .knowledge import build_index, import_csv, search, sanitize, canonical_feature, rows
 from .evidence import validate_contracts, valid_png
 from .regression import export_candidate
 from .skill_loader import (load_skills, skill_names, fingerprint, record_activation,
@@ -115,7 +115,13 @@ def ask(guard, config, run, task, data, skills=(), screenshot=None, phase=None):
                                 "duration_ms": result.get("duration_ms")}) + "\n")
     if result.get("is_error") or not isinstance(result.get("result"), str):
         raise RuntimeError("Invalid Claude result")
-    return json.loads(result["result"])
+    answer = result["result"].strip()
+    # Some CLI versions wrap an otherwise valid response in a single JSON fence.
+    fence = re.fullmatch(r"```(?:json)?\s*(.*?)\s*```", answer, re.S | re.I)
+    try:
+        return json.loads(fence.group(1) if fence else answer)
+    except ValueError as exc:
+        raise ValueError("Claude did not return valid JSON. Try fewer cases or a narrower scope.") from exc
 
 
 def validate_plan(plan, candidates, description, max_cases):
@@ -208,17 +214,30 @@ def apply_review(plan, review):
     plan["coverage_gaps"] = list(dict.fromkeys(plan.get("coverage_gaps", []) + gaps))
 
 
-def make_plan(guard, config, run, feature, description, db):
+def make_plan(guard, config, run, feature, description, db, *, scope=None, on_review=None):
     feature = canonical_feature(feature)
     description = sanitize(description)
     candidates = search(db, feature + " " + description, feature, config["retrieval_limit"])
+    task = PLAN_TASK
+    scope = scope or {}
+    requested = scope.get("sources", [])
+    if requested:
+        records = {r["id"]: r for f in (run / "kb").glob("*.jsonl") for r in rows(f)}
+        candidates = [records[key] for key in requested] + [c for c in candidates if c["id"] not in requested]
+        candidates = candidates[:config["retrieval_limit"]]
+        task += ("\nRegression: assess every selected historical source first. Design a case with "
+                 "source_refs for each applicable one. Explain rejected and uncovered sources. "
+                 "Historical behavior alone is not a requirement for this build.")
+    if not scope.get("grounded", True):
+        task += ("\nExploratory only. No verified requirements. Use observed UI or historical "
+                 "risks to explore safely. Leave rule_quote empty and record uncertainty for all cases.")
     monetization = feature.startswith(("monetization", "privacy")) or any(
             r.get("group") == "monetization" for r in candidates)
     skills = skill_names("plan", monetization=monetization)
     review_skills = skill_names("review")
     draft_path = run / "plan-draft.json"
     draft_key = hashlib.sha256(json.dumps({"feature": feature, "description": description,
-        "candidates": candidates, "max_cases": config["max_cases"],
+        "candidates": candidates, "scope": scope, "max_cases": config["max_cases"],
         "planner_skills": fingerprint(skills, "plan"),
         "review_skills": fingerprint(review_skills, "review")}, ensure_ascii=False,
         sort_keys=True).encode()).hexdigest()
@@ -226,7 +245,7 @@ def make_plan(guard, config, run, feature, description, db):
     if draft.get("key") == draft_key:
         plan = draft["plan"]
     else:
-        plan = ask(guard, config, run, PLAN_TASK, {"feature": feature,
+        plan = ask(guard, config, run, task, {"feature": feature, "selected_sources": requested,
                    "description": description, "candidates": candidates, "max_cases": config["max_cases"]},
                    skills=skills)
     plan = validate_plan(plan, candidates, description, config["max_cases"])
@@ -234,20 +253,29 @@ def make_plan(guard, config, run, feature, description, db):
     for key in ("suspicions", "coverage_gaps"):
         if not isinstance(plan.get(key, []), list) or not all(isinstance(v, str) for v in plan.get(key, [])):
             raise ValueError("Invalid " + key)
+    if not scope.get("grounded", True):
+        for case in plan["cases"]:
+            case.update(rule_quote="", uncertainty=case.get("uncertainty") or "No current requirements provided")
+    if on_review:
+        on_review()
     review = ask(guard, config, run,
                  'Review every case. Return {"cases":[{"id":"...","status":"SUPPORTED|NEEDS_REVIEW|BLOCKED","reason":"..."}],"coverage_gaps":["..."]}. Check actual rule relevance, each assertion, duplicate intent, omitted risks, and fixture safety.',
                  {"description": description, "plan": plan, "candidates": candidates},
                  skills=review_skills, phase="review")
     apply_review(plan, review)
+    cited = {source for case in plan["cases"] for source in case["source_refs"]}
+    for source in requested:
+        if source not in cited:
+            plan["coverage_gaps"].append("Selected regression source without a case: " + source)
     atomic_json(run / "plan-review.json", review)
     plan.update(feature=feature, description=description, schema_version=2,
                 candidate_ids=[r["id"] for r in candidates])
-    atomic_json(run / "plan.json", plan)
     atomic_json(run / "applicability.json", plan["applicability"])
     with (run / "test-plan.jsonl").open("w", encoding="utf-8") as f:
         for case in plan["cases"]:
             f.write(json.dumps(case, ensure_ascii=False) + "\n")
     write_csv(run / "test-plan.csv", plan["cases"])
+    atomic_json(run / "plan.json", plan)
     return plan
 
 
@@ -370,8 +398,9 @@ def execute_case(guard, config, run, case, device, checkpoint):
                 return dict(result, status="BLOCKED", reason=str(action.get("reason", "Blocked")))
             if kind == "finish":
                 status, reason = validate_contracts(case, events, initial, before, device.package, attempt)
-                if action.get("uncertainty"):
-                    status, reason = "NEEDS_REVIEW", str(action["uncertainty"])
+                doubts = [a["uncertainty"] for a in history + [action] if a.get("uncertainty")]
+                if doubts:
+                    status, reason = "NEEDS_REVIEW", "; ".join(dict.fromkeys(doubts))
                 regression = "not_verified"
                 try:
                     regression = export_candidate(attempt, case, device.package, events, status)

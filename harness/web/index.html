@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mobile QA · Kiểm thử Android</title>
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/dashboard.js" defer></script>
+</head>
+<body>
+<aside>
+  <div class="brand"><span class="logo">✓</span> Mobile QA</div>
+  <label for="project">DỰ ÁN</label>
+  <select id="project" aria-label="Dự án"></select>
+  <div class="pair"><button id="create">＋ Dự án mới</button><button id="rename">Đổi tên</button></div>
+  <nav>
+    <button data-page="setup"><b>＋</b> Phiên kiểm thử</button>
+    <button data-page="library"><b>▤</b> Thư viện QA</button>
+    <button data-page="history"><b>◷</b> Lịch sử &amp; báo cáo</button>
+    <button data-page="monitor" id="live" hidden><b>◎</b> Theo dõi phiên</button>
+  </nav>
+  <div class="foot"><strong>Android · Local</strong><p id="health"></p><button id="refresh">Kiểm tra lại môi trường</button></div>
+</aside>
+<main>
+  <div id="error" role="alert" hidden></div>
+  <div id="busy" role="status" hidden></div>
+  <section id="welcome" hidden>
+    <div class="intro"><span class="eyebrow">MOBILE QA / ANDROID</span>
+      <h1>Tạo dự án kiểm thử</h1>
+      <p>Mỗi dự án có APK, tài liệu, thư viện case và báo cáo riêng. Bạn có thể bắt đầu từ một đoạn yêu cầu, chưa cần kết nối điện thoại.</p>
+      <form id="first"><label for="firstName">Tên dự án</label><div class="row"><input id="firstName" required maxlength="100" placeholder="Ví dụ · Ứng dụng ghi âm"><button class="primary">Tạo dự án</button></div></form>
+      <p class="muted">Dữ liệu lưu trên máy. Khi chạy, Claude nhận nội dung liên quan và ảnh màn hình. Chỉ dùng dữ liệu thử đã loại thông tin nhạy cảm.</p>
+    </div>
+  </section>
+  <section id="setup" hidden>
+    <header><div><span class="eyebrow" id="projectName"></span><h1>Phiên kiểm thử mới</h1></div><span id="quota" class="badge"></span></header>
+    <div id="savedPlan" class="hint" hidden></div>
+    <div class="modes">
+      <button data-mode="requirements"><strong>Theo yêu cầu</strong><small>PRD hoặc mô tả ngắn</small></button>
+      <button data-mode="explore"><strong>Khám phá APK</strong><small>Quan sát khi chưa có PRD</small></button>
+      <button data-mode="regression"><strong>Hồi quy</strong><small>Kiểm tra lại case và bug cũ</small></button>
+    </div>
+    <div class="grid">
+      <div>
+        <article>
+          <h2><span class="num">1</span> Bản ứng dụng</h2>
+          <label class="drop" id="drop">Chọn hoặc thả tệp .apk vào đây<input type="file" accept=".apk" id="apkFile"><small>APK universal · tối đa 1 GB</small></label>
+          <details><summary>Hoặc nhập đường dẫn trên máy này</summary>
+            <div class="row"><input id="path" aria-label="Đường dẫn APK" placeholder="~/Downloads/app-qa.apk"><button id="addPath">Đọc APK</button></div>
+          </details>
+          <label for="apk">Bản đã lưu</label><select id="apk"></select>
+          <div id="package" class="muted"></div>
+        </article>
+        <article id="scope">
+          <h2><span class="num">2</span> Phạm vi kiểm thử</h2>
+          <div id="regression" hidden><p id="picked"></p><button id="pick">Chọn từ thư viện QA</button></div>
+          <div id="requirements">
+            <label for="prdFile">Tải PRD · MD, TXT, DOCX, PDF văn bản (20 MB)</label>
+            <input type="file" id="prdFile" accept=".txt,.md,.docx,.pdf">
+            <label for="prd">Tài liệu đã lưu</label><select id="prd"></select>
+            <div id="sections"></div>
+            <label for="note">Dán yêu cầu hoặc bổ sung tiêu chí nghiệm thu</label>
+            <textarea id="note" rows="4" maxlength="24000" placeholder="Ví dụ · Khi ô OTP trống, nhấn Xác nhận phải hiện “Vui lòng nhập mã”."></textarea>
+            <div class="muted" id="length"></div>
+            <button id="analyze" type="button">Lưu và phân tích đoạn vừa dán</button>
+          </div>
+          <p id="explore" class="hint" hidden>Khám phá từ màn hình đầu tiên. Chưa có yêu cầu để kết luận đúng sai, nên các quan sát cần được xem lại.</p>
+          <label for="feature">Tính năng cần test</label>
+          <input id="feature" list="features" maxlength="160" placeholder="Ví dụ · Đăng nhập OTP">
+          <datalist id="features"></datalist><div id="suggestions" class="wrap"></div>
+        </article>
+      </div>
+      <div>
+        <article>
+          <h2><span class="num">3</span> Thiết bị Android</h2>
+          <div class="row"><select id="device" aria-label="Thiết bị"></select><button id="scan">Quét lại</button></div>
+          <p id="deviceInfo" class="muted"></p>
+          <label class="check"><input id="qa" type="checkbox">Tôi dùng máy và bản QA riêng, dữ liệu thử, đã tắt mua hàng, quảng cáo và gửi tin thật.</label>
+          <label class="check"><input id="replace" type="checkbox">Cho phép cập nhật package QA đã cài, giữ dữ liệu cũ.</label>
+          <label class="check" id="physicalRow" hidden><input id="physical" type="checkbox">Cho phép điều khiển máy QA thật này.</label>
+        </article>
+        <article>
+          <h2><span class="num">4</span> Chạy với Claude</h2>
+          <details><summary id="settings">Cấu hình phiên</summary>
+            <label for="model">Model Claude</label><input id="model" maxlength="100">
+            <label for="max_cases">Số case tối đa (1–30)</label><input type="number" id="max_cases" min="1" max="30">
+            <label for="max_actions_per_case">Thao tác mỗi case (1–40)</label><input type="number" id="max_actions_per_case" min="1" max="40">
+            <label for="agent_timeout_seconds">Chờ mỗi lần gọi, giây (15–900)</label><input type="number" id="agent_timeout_seconds" min="15" max="900">
+          </details>
+          <p class="muted">Claude xử lý từ xa. Chỉ sử dụng PRD, thư viện và màn hình đã loại dữ liệu nhạy cảm.</p>
+          <button id="execute" class="primary wide">▷ &nbsp; Cài APK và chạy test</button>
+          <button id="plan" class="wide">Chỉ lập kế hoạch</button>
+          <p class="muted" id="next"></p>
+        </article>
+      </div>
+    </div>
+  </section>
+  <section id="library" hidden>
+    <header><div><span class="eyebrow">DỮ LIỆU DỰ ÁN</span><h1>Thư viện QA</h1></div><button id="use" class="primary">Test hồi quy</button></header>
+    <article><h2>Nhập case hoặc bug cũ</h2>
+      <p>CSV UTF-8, phân cách bằng dấu phẩy. Cần ID, tính năng và tiêu đề. Hãy loại dữ liệu nhạy cảm trước khi nhập.</p>
+      <input type="file" id="csvFile" accept=".csv"><div id="imports"></div><div id="map"></div>
+    </article>
+    <article><div class="row"><input id="query" aria-label="Tìm kiếm" placeholder="Tìm theo tính năng, nội dung hoặc từ khóa"><button id="search">Tìm kiếm</button></div>
+      <p id="count"></p><div id="matches"></div>
+    </article>
+  </section>
+  <section id="history" hidden><header><div><span class="eyebrow">THEO DỰ ÁN</span><h1>Lịch sử &amp; báo cáo</h1></div></header>
+    <article id="runs"></article>
+  </section>
+  <section id="monitor" hidden>
+    <header><div><span class="eyebrow" id="runLabel"></span><h1 id="runTitle"></h1></div><div id="controls"></div></header>
+    <article id="progress"></article>
+    <div class="grid monitor"><article><h2>Test case</h2><div id="cases"></div></article><article id="caseDetail"></article></div>
+    <article><h2>Phạm vi &amp; nguồn đối chiếu</h2><div id="coverage"></div></article>
+    <article><h2>Báo cáo &amp; nhật ký</h2><div class="wrap" id="files"></div><div id="timeline"></div></article>
+  </section>
+</main>
+<dialog id="editor"><form id="editForm"><h2 id="editorTitle"></h2><input id="editName" maxlength="100" aria-label="Tên dự án" required><div class="pair"><button type="button" id="cancel">Hủy</button><button class="primary">Lưu</button></div></form></dialog>
+</body></html>

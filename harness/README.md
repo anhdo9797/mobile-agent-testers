@@ -7,12 +7,21 @@ and Claude Code logged into an eligible subscription. No API key required by
 the intended auth mode. Model inference is remote. Use sanitized test data only.
 The repository is public; never commit customer data, APKs, logs or credentials.
 
-## Setup
+## Start the local dashboard
+
+From the repository root run `python3 -m harness.web`. The browser opens a
+private loopback URL. Keep the terminal open and use its full printed link if
+the browser does not launch. See [Hướng dẫn bằng tiếng Việt](LOCAL_QA_VI.md)
+for APK import, PRD selection, regression sources, report interpretation,
+limits and smoke tests. The local dashboard uses Python's standard library.
+PDF extraction optionally uses pdftotext or pypdf. Android installation needs
+adb and aapt, aapt2 or apkanalyzer. Planning alone needs no device or APK.
+
+## CLI setup
 From the repository root:
 ```sh
 python3 -m harness.cli --help
 python3 -m harness.cli index
-python3 -m harness.cli quota
 python3 -m harness.cli doctor
 ```
 The private runtime directory defaults to ~/.local/share/mobile-qa-harness.
@@ -73,7 +82,7 @@ A cached draft survives interruption before review. It cannot infer unspecified
 business rules as verified facts.
 
 ### Execution
-Install a dedicated QA APK yourself and launch it on an emulator first.
+For the CLI, install a dedicated QA APK yourself and launch it on an emulator first.
 Disable live ads, billing, messaging and real accounts in the QA build.
 ```sh
 adb devices
@@ -104,7 +113,7 @@ private runtime folder.
   reproduction and confirmed regression promotion are still pending.
 - UI assertion PASS is limited to the configured assertion, not proof of all
   business semantics; review rule grounding and step completeness.
-- No Codex/Antigravity/iOS adapters or new dashboard in this pilot.
+- No Codex/Antigravity/iOS adapters in this pilot. The separate upstream map viewer is unchanged.
 
 Run offline acceptance tests with:
 ```sh

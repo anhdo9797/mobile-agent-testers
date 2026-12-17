@@ -49,7 +49,10 @@ class Android:
     def foreground(self):
         out = self.command("shell", "dumpsys", "window", "windows").decode(errors="replace")
         focus = next((s for s in out.splitlines() if "mCurrentFocus=" in s), "")
-        return bool(re.search(r"\b" + re.escape(self.package) + r"/", focus))
+        if not focus:
+            out = self.command("shell", "dumpsys", "window").decode(errors="replace")
+            focus = next((s for s in out.splitlines() if "mCurrentFocus=" in s), "")
+        return bool(re.search(r"(?<![\w.])" + re.escape(self.package) + r"/", focus))
 
     def relaunch(self):
         self.command("shell", "am", "force-stop", self.package)
@@ -64,6 +67,19 @@ class Android:
         png = self.command("exec-out", "screencap", "-p")
         if not png.startswith(b"\x89PNG\r\n\x1a\n") or len(png) < 32:
             raise DeviceError("Invalid screenshot")
+        xml, nodes = self.hierarchy(directory)
+        shot, tree = directory / ("%03d.png" % index), directory / ("%03d.xml" % index)
+        # Raw hierarchy can contain sensitive data; stored only in private workspace.
+        shot.write_bytes(png)
+        tree.write_bytes(xml)
+        if self.trace_path:
+            width, height = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
+            self.note("screen", str(tree), width, height)
+        return {"screenshot": str(shot), "hierarchy": str(tree),
+                "sha256": hashlib.sha256(png).hexdigest(),
+                "hierarchy_sha256": hashlib.sha256(xml).hexdigest(), "nodes": nodes}
+
+    def hierarchy(self, directory):
         # Unique device-side name; no deletion of global logcat or app data.
         remote = "/data/local/tmp/local-qa-" + hashlib.sha256(str(directory).encode()).hexdigest()[:16] + ".xml"
         self.command("shell", "rm", "-f", remote)
@@ -74,6 +90,8 @@ class Android:
             self.command("shell", "rm", "-f", remote)
         if not self.foreground():
             raise DeviceError("Target lost focus during observation")
+        if len(xml) > 8 * 1024 * 1024 or b"<!DOCTYPE" in xml or b"<!ENTITY" in xml:
+            raise DeviceError("Unsafe UI hierarchy")
         try:
             root = ET.fromstring(xml)
         except ET.ParseError as exc:
@@ -89,22 +107,13 @@ class Android:
                           ("text", "resource-id", "content-desc", "bounds", "clickable", "enabled")})
         if not nodes:
             raise DeviceError("No target nodes found")
-        shot, tree = directory / ("%03d.png" % index), directory / ("%03d.xml" % index)
-        # Raw hierarchy can contain sensitive data; stored only in private workspace.
-        shot.write_bytes(png)
-        tree.write_bytes(xml)
-        if self.trace_path:
-            width, height = int.from_bytes(png[16:20], "big"), int.from_bytes(png[20:24], "big")
-            self.note("screen", str(tree), width, height)
-        return {"screenshot": str(shot), "hierarchy": str(tree),
-                "sha256": hashlib.sha256(png).hexdigest(),
-                "hierarchy_sha256": hashlib.sha256(xml).hexdigest(), "nodes": nodes}
+        return xml, nodes
 
     def act(self, action, observation):
         kind = action.get("action")
         if not self.foreground():
             raise DeviceError("Target app is not foreground")
-        if kind == "tap":
+        if kind in ("tap", "double_tap"):
             target = action.get("target")
             if not isinstance(target, str) or not target:
                 raise DeviceError("Empty selector")
@@ -118,28 +127,26 @@ class Android:
             x1, y1, x2, y2 = map(int, bounds.groups())
             if not (x2 > x1 and y2 > y1):
                 raise DeviceError("Invalid bounds")
-            self.command("shell", "input", "tap", str((x1+x2)//2), str((y1+y2)//2))
+            with Path(observation["screenshot"]).open("rb") as src:
+                header = src.read(24)
+            width, height = int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")
+            if x2 > width or y2 > height:
+                raise DeviceError("Selector outside captured display")
+            # Claude may have spent seconds reasoning while the UI changed.
+            _, fresh = self.hierarchy(Path(observation["hierarchy"]).parent)
+            current = [n for n in fresh if target in (n["text"], n["resource-id"], n["content-desc"])
+                       and n["enabled"] == "true"]
+            if current != matches:
+                raise DeviceError("Target changed while waiting for the model")
+            x, y = str((x1+x2)//2), str((y1+y2)//2)
+            extra = (";", "input", "tap", x, y) if kind == "double_tap" else ()
+            self.command("shell", "input", "tap", x, y, *extra)
         elif kind == "type":
             text = action.get("text", "")
             # No shell metacharacters; international typing deferred to upstream adapter.
             if not isinstance(text, str) or not re.fullmatch(r"[A-Za-z0-9 @._+-]{1,120}", text):
                 raise DeviceError("Unsupported test text")
             self.command("shell", "input", "text", text.replace(" ", "%s"))
-        elif kind == "double_tap":
-            target = action.get("target")
-            matches = [n for n in observation["nodes"] if target and target in
-                       (n["text"], n["resource-id"], n["content-desc"]) and n["enabled"] == "true"]
-            if len(matches) != 1:
-                raise DeviceError("Double-tap selector must identify one enabled node")
-            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", matches[0]["bounds"])
-            if not bounds:
-                raise DeviceError("Invalid bounds")
-            x1, y1, x2, y2 = map(int, bounds.groups())
-            if not (x2 > x1 and y2 > y1):
-                raise DeviceError("Invalid bounds")
-            x, y = str((x1+x2)//2), str((y1+y2)//2)
-            # Fixed host-validated coordinates; no model-controlled shell strings.
-            self.command("shell", "input", "tap", x, y, ";", "input", "tap", x, y)
         elif kind == "back":
             if self.trace_path:
                 keyboard = self.command("shell", "dumpsys", "input_method")
