@@ -1,0 +1,3 @@
+interface:
+  display_name: "Evidence Validation"
+  short_description: "Mobile QA evidence validation workflow"

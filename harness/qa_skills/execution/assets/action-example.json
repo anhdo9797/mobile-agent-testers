@@ -1,0 +1,11 @@
+{
+  "action": "finish",
+  "target": "",
+  "text": "",
+  "observation_id": "OBS-002",
+  "observed": "The specified Required message appears in the target UI hierarchy after Submit.",
+  "reason": "The planned action was attempted and the host can evaluate its exact-text contract.",
+  "uncertainty": "",
+  "preconditions_verified": false,
+  "steps_completed": false
+}

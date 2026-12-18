@@ -1,0 +1,19 @@
+{
+  "synthetic": true,
+  "case_id": "TC-OTP-DEMO-01",
+  "claim": "OTP expires at exactly 60 seconds",
+  "planned_oracle": [
+    "controlled elapsed time",
+    "specific OTP expiry state"
+  ],
+  "observed_example": {
+    "observation_id": "OBS-002",
+    "description": "Generic Error text in a hypothetical screen"
+  },
+  "assessment": "NEEDS_REVIEW",
+  "missing": [
+    "independent timer",
+    "specific expiry cause"
+  ],
+  "note": "Illustration only: no actual screenshot, hash, runtime result or confirmed bug."
+}

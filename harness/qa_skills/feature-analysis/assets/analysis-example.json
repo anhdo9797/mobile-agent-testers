@@ -1,0 +1,23 @@
+{
+  "feature": "auth.login.otp",
+  "rules": [
+    {
+      "id": "BR-01",
+      "source": "current context",
+      "quote": "Codes expire at 60 seconds."
+    }
+  ],
+  "applicability": [
+    {
+      "source_id": "OLD:BUG:42",
+      "decision": "PARTIAL_MATCH",
+      "reason": "Same expiry risk; old 120 seconds differs from current 60 seconds. Adapt boundaries; requires QA clock fixture."
+    }
+  ],
+  "suspicions": [
+    "Resend invalidation rule not specified."
+  ],
+  "coverage_gaps": [
+    "Controlled clock capability unavailable."
+  ]
+}

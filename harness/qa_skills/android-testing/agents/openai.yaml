@@ -1,0 +1,3 @@
+interface:
+  display_name: "Android Testing"
+  short_description: "Mobile QA android testing workflow"

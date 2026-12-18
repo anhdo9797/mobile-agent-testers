@@ -1,0 +1,21 @@
+{
+  "id": "TC-MON-DEMO-01",
+  "title": "Pending test purchase must not unlock premium",
+  "group": "monetization",
+  "priority": "P0",
+  "preconditions": [
+    "Verified mock or license-tester pending transaction fixture",
+    "User has no premium entitlement"
+  ],
+  "steps": [
+    "Initiate a pending test transaction through authorized fixture",
+    "Observe entitlement after relaunch"
+  ],
+  "expected": "Premium remains unavailable while transaction is pending, according to supplied rule",
+  "rule_quote": "",
+  "assertions": [],
+  "precondition_assertions": [],
+  "step_contracts": [],
+  "source_refs": [],
+  "uncertainty": "Synthetic example. Current rule must be provided. Current runner cannot execute or independently verify pending billing."
+}

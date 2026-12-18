@@ -1,0 +1,18 @@
+{
+  "cases": [
+    {
+      "id": "TC-OTP-DEMO-01",
+      "status": "NEEDS_REVIEW",
+      "reason": "The stated 60-second expiry rule cannot be proved by text_present: Error; require controlled time and specific expiry state."
+    },
+    {
+      "id": "TC-BILL-DEMO-01",
+      "status": "BLOCKED",
+      "reason": "Pending-purchase and entitlement fixtures are unavailable."
+    }
+  ],
+  "coverage_gaps": [
+    "R-OTP-BOUNDARY: no verified 59/60/61-second timing oracle",
+    "R-BILL-PENDING: no authorized test fixture"
+  ]
+}
